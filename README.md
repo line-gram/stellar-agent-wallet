@@ -48,18 +48,20 @@ past the 64 KiB instance-entry cap. Write paths extend TTLs toward
 Built for **Stellar Hacks: Full Orbit** (submission period from
 2026-12-15). Work in progress:
 
-- [x] Contract core + unit tests (`cargo test`)
-- [ ] Deploy to Stellar testnet (contract address will go here)
-- [ ] CLI demo script (set limits → pay → over-limit rejected → pause)
+- [x] Contract core + unit tests (13 tests, `cargo test --lib`)
+- [x] Deployed to Stellar testnet: `CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP` (see DEPLOYMENT.md)
+- [x] Live dashboard: https://line-gram.github.io/stellar-agent-wallet/
+- [x] Integration test script (`scripts/integration-test.sh`, 16/16 on testnet)
+- [x] Demo video: [demo.mp4](demo.mp4) (90s)
 - [ ] `__check_auth` smart-account path for x402 / external SEP-41
       transfers, reusing the same policy kernel as `pay()`
-- [ ] Demo video
 
 ## Build & test
 
 ```sh
-cargo test
-stellar contract build   # wasm32v1-none
+cargo test --lib         # 13 unit tests (plain `cargo test` hits a doctest issue with cdylib)
+stellar contract build   # wasm32v1-none, needs stellar-cli >= 25.2
+./scripts/integration-test.sh   # full testnet beat sheet on a fresh instance
 ```
 
 ## License
