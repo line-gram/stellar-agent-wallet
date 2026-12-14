@@ -17,6 +17,10 @@ enforces, on-chain:
 - `amount <= per_tx_limit`
 - cumulative spend per UTC day `<= daily_limit` (window rolls over
   automatically by ledger timestamp, no keeper needed)
+- each payee can have its own daily sub-limit (`set_payee_cap`, error
+  #13 when exceeded) inside the global budget
+- the agent key can be time-boxed (`set_agent_expiry`; after the
+  deadline payments revert with error #14, 0 = never expires)
 - spending stops instantly when the owner calls `pause()`
 
 A leaked agent key can therefore never overspend or pay outside the
@@ -29,12 +33,16 @@ not subject to agent limits or pause).
 | Function | Caller | Notes |
 |---|---|---|
 | `__constructor(owner, agent, token, daily_limit, per_tx_limit)` | deployer | atomic init, no front-runnable `init` |
-| `pay(to, amount, memo)` | agent | whitelist + per-tx + daily checks, emits `pay` event |
+| `pay(to, amount, memo)` | agent | pause + expiry + whitelist + per-tx + daily + per-payee checks, emits `pay` event |
 | `set_daily_limit(amount)` / `set_per_tx_limit(amount)` | owner | |
+| `set_payee_cap(payee, cap)` / `payee_cap(payee)` / `payee_spent_today(payee)` | owner / view | per-payee daily sub-limit, 0 removes it |
+| `set_agent_expiry(timestamp)` / `agent_expiry()` | owner / view | time-boxed agent session, 0 = never |
 | `add_payee(address)` / `remove_payee(address)` / `is_payee(address)` | owner / view | persistent storage, one key per payee |
 | `pause()` / `unpause()` / `is_paused()` | owner / view | |
 | `set_agent(new_agent)` | owner | key rotation after a leak |
-| `withdraw(to, amount)` | owner | ignores agent limits and pause |
+| `propose_owner(new_owner)` / `accept_owner()` / `pending_owner()` | owner / new owner | two-step ownership transfer |
+| `withdraw(to, amount)` / `withdraw_all(to)` / `withdraw_token(token, to, amount)` | owner | ignores agent limits and pause; rescue path |
+| `bump_ttl(payees)` | anyone | permissionless TTL extension |
 | `spent_today()` / `remaining_today()` / `get_config()` | view | lazy day-rollover, saturating remainder |
 
 Storage: config and the daily counter live in instance storage (never
@@ -48,18 +56,22 @@ past the 64 KiB instance-entry cap. Write paths extend TTLs toward
 Built for **Stellar Hacks: Full Orbit** (submission period from
 2026-12-15). Work in progress:
 
-- [x] Contract core + unit tests (`cargo test`)
-- [ ] Deploy to Stellar testnet (contract address will go here)
-- [ ] CLI demo script (set limits → pay → over-limit rejected → pause)
+- [x] Contract core + unit tests (35 tests, `cargo test --lib`)
+- [x] Deployed to Stellar testnet: `CD66HT6TDJIISFU67MHP3DYUEEIHNKJETRZWLJ2IW73BA4XMBKZ3JPMK` (see DEPLOYMENT.md)
+- [x] Live dashboard: https://line-gram.github.io/stellar-agent-wallet/
+- [x] Integration test script (`scripts/integration-test.sh`, 16/16 on testnet)
+- [x] Demo video: [demo.mp4](demo.mp4) (90s)
+- [x] Per-payee caps + agent session expiry, verified live: demo payee
+      cap 8 XLM/day, 5 XLM paid, further 4 XLM rejected (#13)
 - [ ] `__check_auth` smart-account path for x402 / external SEP-41
       transfers, reusing the same policy kernel as `pay()`
-- [ ] Demo video
 
 ## Build & test
 
 ```sh
-cargo test
-stellar contract build   # wasm32v1-none
+cargo test --lib         # 35 unit tests (plain `cargo test` hits a doctest issue with cdylib)
+stellar contract build   # wasm32v1-none, needs stellar-cli >= 25.2
+./scripts/integration-test.sh   # full testnet beat sheet on a fresh instance
 ```
 
 ## License
