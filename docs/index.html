@@ -135,12 +135,12 @@
   <div class="contract-bar">
     <div>
       <div class="lbl">Contract · Stellar testnet</div>
-      <div class="addr" id="contractAddr">CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF</div>
+      <div class="addr" id="contractAddr">CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP</div>
     </div>
     <div class="spacer"></div>
     <button class="btn" id="copyBtn" type="button">Copy address</button>
-    <a class="btn" href="https://lab.stellar.org/r/testnet/contract/CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF" target="_blank" rel="noopener">Stellar Lab ↗</a>
-    <a class="btn" href="https://stellar.expert/explorer/testnet/contract/CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF" target="_blank" rel="noopener">stellar.expert ↗</a>
+    <a class="btn" href="https://lab.stellar.org/r/testnet/contract/CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP" target="_blank" rel="noopener">Stellar Lab ↗</a>
+    <a class="btn" href="https://stellar.expert/explorer/testnet/contract/CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP" target="_blank" rel="noopener">stellar.expert ↗</a>
     <a class="btn" href="https://github.com/line-gram/stellar-agent-wallet" target="_blank" rel="noopener">GitHub ↗</a>
   </div>
   <div class="banner" id="rpcBanner"></div>
@@ -215,7 +215,7 @@
         <select id="simTo">
           <option value="GBOBLDIUAI3ERIY6VQBQDDAOQ6XJMEM4SBTNJ72CLJHZU2IKBN2EU7K5">Whitelisted payee — GBOB…EU7K5</option>
           <option value="GD23MD3EQPCWYSLYPZSDONMY2NKXOG3ICE2GOAJW2FDXKYUIDLZUQERR">Owner address (not whitelisted) — GD23…QERR</option>
-          <option value="CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF">The contract itself (self-transfer)</option>
+          <option value="CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP">The contract itself (self-transfer)</option>
           <option value="custom">Custom address…</option>
         </select>
         <input type="text" id="simToCustom" class="mono-input" placeholder="G… or C… address" style="display:none;margin-top:9px" spellcheck="false">
@@ -291,15 +291,15 @@
       <code>withdraw</code> is the owner’s always-open exit.</p></div>
   </div>
   <pre># Owner operations via Stellar CLI (testnet)
-stellar contract invoke --id CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF \
+stellar contract invoke --id CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP \
   --source &lt;owner-key&gt; --network testnet -- pause
-stellar contract invoke --id CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF \
+stellar contract invoke --id CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP \
   --source &lt;owner-key&gt; --network testnet -- set_daily_limit --amount 2000000000
-stellar contract invoke --id CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF \
+stellar contract invoke --id CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP \
   --source &lt;owner-key&gt; --network testnet -- add_payee --payee G…
 
 # Agent payment (the only thing the agent key can do)
-stellar contract invoke --id CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF \
+stellar contract invoke --id CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP \
   --source &lt;agent-key&gt; --network testnet -- pay --to G… --amount 50000000 --memo "api-credits"</pre>
   <p class="hint" id="freighterNote">Wallet: read-only demo mode (no Freighter connection needed to explore).</p>
 </section>
@@ -338,7 +338,7 @@ stellar contract invoke --id CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJ
 
 // ---- 常量：合约与网络配置 ----
 const RPC_URL   = "https://soroban-testnet.stellar.org";
-const CONTRACT  = "CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF";
+const CONTRACT  = "CB2PWCRFXC6XRQPVUYSWT7GBWMMQBTFCQ5TT7G7EJC3ZFG526WGXLBWP";
 const SAC       = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"; // 原生 XLM 的 SEP-41 合约
 const OWNER     = "GD23MD3EQPCWYSLYPZSDONMY2NKXOG3ICE2GOAJW2FDXKYUIDLZUQERR";
 const AGENT     = "GCTJ3NSXJN6RAMZTXDFQUTDATKP2MMITQ7WWMPK642CNHPX2L5M3TA44";
