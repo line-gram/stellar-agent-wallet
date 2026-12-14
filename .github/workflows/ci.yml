@@ -1,0 +1,75 @@
+# CI：单元测试 + Soroban wasm 构建
+# 工具链固定为本地已验证的 rustc 1.100.1（soroban-sdk 29.0.1 需要
+# wasm32v1-none target，该 target 在此版本可用），避免 stable 漂移导致
+# 评委/协作者复现结果不一致。
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 同一分支的新推送取消旧的运行，省 CI 分钟数
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-and-build:
+    name: cargo test + wasm32v1-none build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 固定工具链版本并预装 Soroban 的 wasm target
+      - name: Install Rust 1.100.1 (pinned) + wasm32v1-none
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: wasm32v1-none
+
+      # 缓存 cargo registry 与 target 目录；key 随 Cargo.lock 变化
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      # 单元测试：13 个合约测试（含限额/白名单/暂停/日切窗口）
+      # --locked 保证用仓库里提交的 Cargo.lock，不偷偷升级依赖
+      # --lib 跳过 doctest：cdylib crate-type 下 rustdoc doctest 会直接失败
+      # （本地已验证 cargo test 全量在 doctest 阶段报错，--lib 13/13 通过）
+      - name: Unit tests
+        run: cargo test --locked --lib
+
+      # soroban-sdk 29 拒绝裸 cargo build（build script 要求 stellar-cli
+      # v25.2.0+ 做 spec shaking），必须用 stellar contract build。
+      # stellar-cli 固定为本地已验证的 30.0.1；二进制单独缓存，
+      # 只有第一次运行需要从源码编译（约十分钟量级），之后命中缓存。
+      - name: Cache stellar-cli binary
+        id: cache-stellar-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/stellar
+          key: stellar-cli-30.0.1-${{ runner.os }}
+
+      - name: Install stellar-cli 30.0.1 (pinned)
+        if: steps.cache-stellar-cli.outputs.cache-hit != 'true'
+        run: cargo install --locked stellar-cli --version 30.0.1
+
+      # Soroban 合约构建：wasm32v1-none + release profile
+      # （opt-level=z / lto / strip 已在 Cargo.toml 的 [profile.release] 里）
+      - name: Build contract wasm
+        run: stellar contract build
+
+      # 把 wasm 作为构建产物上传，方便下载后直接部署到 testnet 验证
+      - name: Upload wasm artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-wallet-wasm
+          path: target/wasm32v1-none/release/agent_wallet.wasm
+          if-no-files-found: error
