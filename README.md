@@ -1,0 +1,67 @@
+# Agent Wallet (Soroban)
+
+A contract wallet that lets an AI agent spend — but only inside rules the
+owner sets on-chain.
+
+**Problem.** Giving an agent a normal Stellar key means giving it your
+whole balance: SEP-41 `approve` is a one-shot total allowance to any
+address, and classic multisig thresholds can't express "at most X per
+payment, Y per day, only to these payees". If the agent key leaks, the
+funds are gone.
+
+**This contract.** The owner (human) and agent (bot) are separate keys.
+The agent can only call `pay(to, amount, memo)`, and the contract
+enforces, on-chain:
+
+- `to` must be on the owner-managed payee whitelist
+- `amount <= per_tx_limit`
+- cumulative spend per UTC day `<= daily_limit` (window rolls over
+  automatically by ledger timestamp, no keeper needed)
+- spending stops instantly when the owner calls `pause()`
+
+A leaked agent key can therefore never overspend or pay outside the
+whitelist. The owner can change limits/whitelist, rotate the agent key
+(`set_agent`), pause/unpause, and withdraw at any time (withdrawals are
+not subject to agent limits or pause).
+
+## Interface
+
+| Function | Caller | Notes |
+|---|---|---|
+| `__constructor(owner, agent, token, daily_limit, per_tx_limit)` | deployer | atomic init, no front-runnable `init` |
+| `pay(to, amount, memo)` | agent | whitelist + per-tx + daily checks, emits `pay` event |
+| `set_daily_limit(amount)` / `set_per_tx_limit(amount)` | owner | |
+| `add_payee(address)` / `remove_payee(address)` / `is_payee(address)` | owner / view | persistent storage, one key per payee |
+| `pause()` / `unpause()` / `is_paused()` | owner / view | |
+| `set_agent(new_agent)` | owner | key rotation after a leak |
+| `withdraw(to, amount)` | owner | ignores agent limits and pause |
+| `spent_today()` / `remaining_today()` / `get_config()` | view | lazy day-rollover, saturating remainder |
+
+Storage: config and the daily counter live in instance storage (never
+temporary storage, whose TTL expiry would silently unpause or reset the
+daily spend); the whitelist is one persistent key per payee so it scales
+past the 64 KiB instance-entry cap. Write paths extend TTLs toward
+~30 days.
+
+## Status
+
+Built for **Stellar Hacks: Full Orbit** (submission period from
+2026-12-15). Work in progress:
+
+- [x] Contract core + unit tests (`cargo test`)
+- [ ] Deploy to Stellar testnet (contract address will go here)
+- [ ] CLI demo script (set limits → pay → over-limit rejected → pause)
+- [ ] `__check_auth` smart-account path for x402 / external SEP-41
+      transfers, reusing the same policy kernel as `pay()`
+- [ ] Demo video
+
+## Build & test
+
+```sh
+cargo test
+stellar contract build   # wasm32v1-none
+```
+
+## License
+
+MIT

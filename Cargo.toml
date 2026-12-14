@@ -1,0 +1,21 @@
+[package]
+name = "agent-wallet"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Soroban agent wallet with on-chain daily/per-tx limits, payee whitelist and owner pause"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = "29.0.1"
+
+[dev-dependencies]
+soroban-sdk = { version = "29.0.1", features = ["testutils"] }
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+lto = true
+strip = "symbols"
