@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Wallet — Soroban contract wallet for AI agents</title>
+<meta name="description" content="A Stellar Soroban contract wallet that lets an AI agent spend only inside on-chain rules: payee whitelist, per-transaction cap, daily limit, owner pause. Live testnet demo.">
+<style>
+  :root{
+    --bg:#0a0c10; --bg2:#10131a; --card:#141824; --card2:#1a1f2e;
+    --line:#232a3d; --text:#eef1f8; --muted:#98a2b8; --faint:#6b7590;
+    --accent:#7c5cff; --accent2:#00d4a6; --warn:#ffb020; --bad:#ff5470;
+    --good:#2ee6a8; --radius:16px;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:radial-gradient(1100px 520px at 75% -10%,rgba(124,92,255,.20),transparent 60%),
+        radial-gradient(900px 480px at 8% -6%,rgba(0,212,166,.13),transparent 55%),var(--bg);
+        color:var(--text);font-family:var(--sans);line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:#a78bfa;text-decoration:none} a:hover{text-decoration:underline}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 20px 72px}
+  /* ---------- header ---------- */
+  header{padding:52px 0 8px}
+  .eyebrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+  .badge{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border:1px solid var(--line);
+    border-radius:999px;font-size:12.5px;color:var(--muted);background:rgba(255,255,255,.03)}
+  .badge b{color:var(--text);font-weight:600}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+  .dot.live{background:var(--good);box-shadow:0 0 0 0 rgba(46,230,168,.55);animation:pulse 2s infinite}
+  @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(46,230,168,0)}100%{box-shadow:0 0 0 0 rgba(46,230,168,0)}}
+  h1{font-size:clamp(34px,5.4vw,54px);line-height:1.08;margin:0 0 14px;letter-spacing:-.02em}
+  h1 .grad{background:linear-gradient(92deg,#a78bfa,#00d4a6);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{font-size:clamp(16px,2.2vw,19px);color:var(--muted);max-width:760px;margin:0}
+  .lede b{color:var(--text)}
+  .contract-bar{margin-top:26px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+  .contract-bar .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--faint)}
+  .addr{font-family:var(--mono);font-size:13.5px;word-break:break-all}
+  .btn{appearance:none;border:1px solid var(--line);background:var(--card2);color:var(--text);
+    padding:8px 14px;border-radius:10px;font-size:13.5px;cursor:pointer;font-family:var(--sans);
+    transition:border-color .15s,background .15s,transform .05s}
+  .btn:hover{border-color:#39435f;background:#20263a}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:linear-gradient(92deg,#7c5cff,#5a3df0);border-color:transparent;font-weight:600}
+  .btn.primary:hover{filter:brightness(1.12)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .spacer{flex:1}
+  /* ---------- sections / cards ---------- */
+  section{margin-top:44px}
+  h2{font-size:24px;margin:0 0 6px;letter-spacing:-.01em}
+  .sub{color:var(--muted);margin:0 0 18px;max-width:780px}
+  .grid{display:grid;gap:16px}
+  .stats{grid-template-columns:repeat(4,1fr)}
+  .cols3{grid-template-columns:repeat(3,1fr)}
+  .cols2{grid-template-columns:1fr 1fr}
+  @media(max-width:900px){.stats{grid-template-columns:1fr 1fr}.cols3,.cols2{grid-template-columns:1fr}}
+  @media(max-width:520px){.stats{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);
+    border-radius:var(--radius);padding:20px}
+  .card h3{margin:0 0 8px;font-size:16.5px}
+  .card p{margin:0;color:var(--muted);font-size:14.5px}
+  .stat .k{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--faint);margin-bottom:8px}
+  .stat .v{font-size:31px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+  .stat .v small{font-size:15px;color:var(--muted);font-weight:500}
+  .stat .note{color:var(--muted);font-size:13px;margin-top:6px}
+  .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12.5px;font-weight:600}
+  .pill.on{background:rgba(46,230,168,.14);color:var(--good)}
+  .pill.off{background:rgba(255,84,112,.15);color:var(--bad)}
+  .bar{height:12px;border-radius:999px;background:#0c0f16;border:1px solid var(--line);overflow:hidden;margin-top:12px}
+  .bar>i{display:block;height:100%;width:0;border-radius:999px;
+    background:linear-gradient(90deg,#7c5cff,#00d4a6);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+  .bar.hot>i{background:linear-gradient(90deg,#ffb020,#ff5470)}
+  .icon{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:19px;margin-bottom:12px;
+    background:rgba(124,92,255,.14);border:1px solid rgba(124,92,255,.35)}
+  .icon.teal{background:rgba(0,212,166,.12);border-color:rgba(0,212,166,.35)}
+  .icon.amber{background:rgba(255,176,32,.12);border-color:rgba(255,176,32,.35)}
+  /* ---------- config table ---------- */
+  .kv{display:grid;grid-template-columns:170px 1fr;gap:9px 16px;font-size:14px}
+  .kv dt{color:var(--faint)} .kv dd{margin:0;font-family:var(--mono);font-size:13px;word-break:break-all}
+  @media(max-width:560px){.kv{grid-template-columns:1fr}.kv dt{margin-top:6px}}
+  /* ---------- forms / simulator ---------- */
+  label.f{display:block;font-size:12.5px;color:var(--muted);margin:0 0 6px;text-transform:uppercase;letter-spacing:.07em}
+  input[type=text],input[type=number],select{width:100%;background:#0c0f16;border:1px solid var(--line);
+    color:var(--text);border-radius:10px;padding:11px 12px;font-size:14.5px;font-family:var(--sans);outline:none}
+  input:focus,select:focus{border-color:var(--accent)}
+  .mono-input{font-family:var(--mono)!important;font-size:13px!important}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+  .chip{border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--muted);
+    padding:5px 12px;border-radius:999px;font-size:13px;cursor:pointer}
+  .chip:hover{color:var(--text);border-color:#39435f}
+  .chip.sel{color:#fff;background:rgba(124,92,255,.28);border-color:var(--accent)}
+  .row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1;min-width:180px}
+  .checks{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:9px}
+  .checks li{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.025);
+    border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-size:14px}
+  .checks .mark{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
+    font-size:12.5px;font-weight:700;margin-top:1px}
+  .checks .pass .mark{background:rgba(46,230,168,.16);color:var(--good)}
+  .checks .fail .mark{background:rgba(255,84,112,.16);color:var(--bad)}
+  .checks .skip{opacity:.45}.checks .skip .mark{background:rgba(255,255,255,.07);color:var(--muted)}
+  .checks small{display:block;color:var(--muted);font-size:12.5px}
+  .verdict{margin-top:16px;border-radius:12px;padding:15px 16px;font-size:15px;border:1px solid var(--line)}
+  .verdict.ok{background:rgba(46,230,168,.09);border-color:rgba(46,230,168,.4)}
+  .verdict.no{background:rgba(255,84,112,.09);border-color:rgba(255,84,112,.4)}
+  .verdict .code{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+  .hint{font-size:13px;color:var(--faint);margin-top:10px}
+  code,pre{font-family:var(--mono)}
+  pre{background:#0c0f16;border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+    overflow-x:auto;font-size:12.8px;line-height:1.6;color:#c9d4f2;margin:12px 0 0}
+  .banner{display:none;margin-top:18px;border:1px solid rgba(255,176,32,.45);background:rgba(255,176,32,.09);
+    color:#ffd58a;border-radius:12px;padding:12px 16px;font-size:14px}
+  .banner.show{display:block}
+  footer{margin-top:60px;padding-top:22px;border-top:1px solid var(--line);color:var(--faint);font-size:13.5px;
+    display:flex;flex-wrap:wrap;gap:8px 22px}
+  .updated{font-size:12.5px;color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">
+    <span class="badge"><span class="dot" id="liveDot"></span><span id="liveText">Connecting to Stellar testnet…</span></span>
+    <span class="badge">Stellar Hacks: <b>Full Orbit</b></span>
+    <span class="badge">Soroban · Rust · MIT</span>
+  </div>
+  <h1>Give your AI agent a wallet<br><span class="grad">it cannot drain.</span></h1>
+  <p class="lede">Agent Wallet is a Soroban contract wallet with two keys: the <b>owner</b> (human) sets the rules,
+  the <b>agent</b> (bot) can only pay <b>whitelisted payees</b>, at most a <b>per-transaction cap</b> and a
+  <b>daily limit</b> — enforced on-chain, with an instant owner <b>pause</b>. Even a leaked agent key
+  cannot overspend or pay outside the whitelist.</p>
+
+  <div class="contract-bar">
+    <div>
+      <div class="lbl">Contract · Stellar testnet</div>
+      <div class="addr" id="contractAddr">CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="copyBtn" type="button">Copy address</button>
+    <a class="btn" href="https://lab.stellar.org/r/testnet/contract/CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF" target="_blank" rel="noopener">Stellar Lab ↗</a>
+    <a class="btn" href="https://stellar.expert/explorer/testnet/contract/CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF" target="_blank" rel="noopener">stellar.expert ↗</a>
+    <a class="btn" href="https://github.com/line-gram/stellar-agent-wallet" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <div class="banner" id="rpcBanner"></div>
+</header>
+
+<section>
+  <h2>Live on-chain state</h2>
+  <p class="sub">Read directly from the contract via Soroban RPC simulation (<code>get_config</code> + token
+  <code>balance</code>) — no backend, no indexer, no wallet needed. <span class="updated" id="updatedAt"></span></p>
+  <div class="grid stats">
+    <div class="card stat">
+      <div class="k">Contract balance</div>
+      <div class="v" id="statBalance">— <small>XLM</small></div>
+      <div class="note">Native XLM held by the contract, spendable only through the rules below.</div>
+    </div>
+    <div class="card stat">
+      <div class="k">Spent today (UTC)</div>
+      <div class="v" id="statSpent">— <small>/ — XLM</small></div>
+      <div class="bar" id="dailyBar"><i></i></div>
+      <div class="note" id="statSpentNote">Daily window rolls over automatically by ledger timestamp — no keeper.</div>
+    </div>
+    <div class="card stat">
+      <div class="k">Remaining today</div>
+      <div class="v" id="statRemaining">— <small>XLM</small></div>
+      <div class="note" id="statPerTx">Per-transaction cap: — XLM</div>
+    </div>
+    <div class="card stat">
+      <div class="k">Spending status</div>
+      <div class="v" id="statPaused"><span class="pill on">…</span></div>
+      <div class="note">Owner can pause instantly; withdrawals are never blocked.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Why a contract wallet?</h2>
+  <p class="sub">Handing an agent a normal Stellar key hands it your whole balance. SEP-41 <code>approve</code>
+  is a one-shot total allowance to any address, and classic multisig thresholds cannot express
+  “at most X per payment, Y per day, only to these payees”. This contract can.</p>
+  <div class="grid cols3">
+    <div class="card">
+      <div class="icon">🛡️</div>
+      <h3>Owner sets the rules</h3>
+      <p>Whitelist, per-transaction cap, daily limit, pause, agent-key rotation — all owner-only,
+      all stored in instance/persistent storage with TTLs extended toward ~30 days.</p>
+    </div>
+    <div class="card">
+      <div class="icon teal">🤖</div>
+      <h3>Agent pays inside the rules</h3>
+      <p>The agent key can call exactly one spending path: <code>pay(to, amount, memo)</code>.
+      Every check — paused, whitelist, caps — runs on-chain before any token moves.</p>
+    </div>
+    <div class="card">
+      <div class="icon amber">🔑</div>
+      <h3>Leaked key ≠ drained wallet</h3>
+      <p>Worst case, an attacker with the agent key can only drip the daily limit to already-whitelisted
+      payees until the owner pauses or rotates the key. Funds and whitelist stay intact.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Try it: agent attempts a payment</h2>
+  <p class="sub">Pick a recipient and amount. The checklist mirrors the contract’s exact check order.
+  Then hit <b>Simulate on-chain</b> to run the real <code>pay()</code> against the deployed contract via
+  RPC simulation — it executes every rule and returns the actual contract error, but sends nothing
+  (executing for real would require the agent’s signature).</p>
+  <div class="card">
+    <div class="row">
+      <div style="flex:2">
+        <label class="f" for="simTo">Recipient</label>
+        <select id="simTo">
+          <option value="GBOBLDIUAI3ERIY6VQBQDDAOQ6XJMEM4SBTNJ72CLJHZU2IKBN2EU7K5">Whitelisted payee — GBOB…EU7K5</option>
+          <option value="GD23MD3EQPCWYSLYPZSDONMY2NKXOG3ICE2GOAJW2FDXKYUIDLZUQERR">Owner address (not whitelisted) — GD23…QERR</option>
+          <option value="CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF">The contract itself (self-transfer)</option>
+          <option value="custom">Custom address…</option>
+        </select>
+        <input type="text" id="simToCustom" class="mono-input" placeholder="G… or C… address" style="display:none;margin-top:9px" spellcheck="false">
+      </div>
+      <div>
+        <label class="f" for="simAmount">Amount (XLM)</label>
+        <input type="number" id="simAmount" value="5" min="0" step="any">
+        <div class="chips" id="amountChips">
+          <button type="button" class="chip" data-amt="5">5 · normal</button>
+          <button type="button" class="chip" data-amt="10">10 · at cap</button>
+          <button type="button" class="chip" data-amt="20">20 · over cap</button>
+          <button type="button" class="chip" data-amt="96">96 · over daily left</button>
+        </div>
+      </div>
+      <div>
+        <label class="f" for="simMemo">Memo</label>
+        <input type="text" id="simMemo" value="api-credits" maxlength="64">
+      </div>
+    </div>
+    <ul class="checks" id="simChecks"></ul>
+    <div class="verdict" id="simVerdict" style="display:none"></div>
+    <div class="row" style="margin-top:16px;align-items:center">
+      <button class="btn primary" id="simBtn" type="button" style="flex:none;padding:11px 20px">Simulate on-chain (real pay())</button>
+      <span class="hint" style="margin:0">Simulation only — no transaction is sent, no signature requested.</span>
+    </div>
+    <div class="verdict" id="chainVerdict" style="display:none"></div>
+  </div>
+</section>
+
+<section>
+  <div class="grid cols2">
+    <div>
+      <h2>Configuration</h2>
+      <p class="sub">One <code>get_config()</code> call, straight from instance storage.</p>
+      <div class="card"><dl class="kv" id="configKv">
+        <dt>Owner</dt><dd>—</dd><dt>Agent</dt><dd>—</dd><dt>Token</dt><dd>—</dd>
+        <dt>Daily limit</dt><dd>—</dd><dt>Per-tx limit</dt><dd>—</dd><dt>Paused</dt><dd>—</dd>
+      </dl></div>
+    </div>
+    <div>
+      <h2>Whitelist checker</h2>
+      <p class="sub">Live <code>is_payee(address)</code> lookup — the whitelist is one persistent-storage
+      key per payee, so it scales past the 64 KiB instance-entry cap.</p>
+      <div class="card">
+        <label class="f" for="wlAddr">Address to check</label>
+        <input type="text" id="wlAddr" class="mono-input" spellcheck="false"
+               value="GBOBLDIUAI3ERIY6VQBQDDAOQ6XJMEM4SBTNJ72CLJHZU2IKBN2EU7K5">
+        <div class="row" style="margin-top:12px;align-items:center">
+          <button class="btn primary" id="wlBtn" type="button" style="flex:none">Check on-chain</button>
+          <span id="wlResult" style="font-size:14.5px"></span>
+        </div>
+        <p class="hint">Demo payee <code>GBOB…EU7K5</code> is whitelisted; try the owner
+        <code>GD23…QERR</code> to see a “not whitelisted” answer.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Owner controls</h2>
+  <p class="sub">This dashboard is read-only by design — it never asks for a signature. In production the
+  owner drives these from Freighter or the Stellar CLI; every function below is owner-authenticated
+  on-chain (<code>require_auth</code>), so only the owner key can invoke them.</p>
+  <div class="grid cols3">
+    <div class="card"><h3>⏸️ Pause / unpause</h3>
+      <p>Freeze agent spending instantly — e.g. the moment a key leak is suspected. Owner withdrawals
+      still work while paused.</p></div>
+    <div class="card"><h3>🎚️ Limits &amp; whitelist</h3>
+      <p>Raise or lower the daily / per-transaction caps and add or remove payees at any time.
+      Lowering the daily limit below today’s spend saturates remaining to zero.</p></div>
+    <div class="card"><h3>🔄 Rotate &amp; withdraw</h3>
+      <p><code>set_agent</code> swaps in a fresh agent key without touching funds or rules;
+      <code>withdraw</code> is the owner’s always-open exit.</p></div>
+  </div>
+  <pre># Owner operations via Stellar CLI (testnet)
+stellar contract invoke --id CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF \
+  --source &lt;owner-key&gt; --network testnet -- pause
+stellar contract invoke --id CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF \
+  --source &lt;owner-key&gt; --network testnet -- set_daily_limit --amount 2000000000
+stellar contract invoke --id CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF \
+  --source &lt;owner-key&gt; --network testnet -- add_payee --payee G…
+
+# Agent payment (the only thing the agent key can do)
+stellar contract invoke --id CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF \
+  --source &lt;agent-key&gt; --network testnet -- pay --to G… --amount 50000000 --memo "api-credits"</pre>
+  <p class="hint" id="freighterNote">Wallet: read-only demo mode (no Freighter connection needed to explore).</p>
+</section>
+
+<section>
+  <h2>Under the hood</h2>
+  <div class="grid cols3">
+    <div class="card"><h3>Policy kernel</h3>
+      <p>All spend checks live in one <code>enforce_and_record_spend</code> function — today behind
+      <code>pay()</code>, designed to be reused by a <code>__check_auth</code> smart-account path for
+      x402 / external SEP-41 transfers.</p></div>
+    <div class="card"><h3>Storage that can’t silently reset</h3>
+      <p>Config and the daily counter live in instance storage — never temporary storage, whose TTL
+      expiry would silently unpause or reset the day’s spend. Write paths extend TTLs toward ~30 days.</p></div>
+    <div class="card"><h3>Zero-dependency frontend</h3>
+      <p>This page hand-rolls the XDR encoding for RPC <code>simulateTransaction</code> — no SDK, no
+      build step, no backend. It runs from <code>file://</code> or any static host.</p></div>
+  </div>
+</section>
+
+<footer>
+  <span>Agent Wallet · Stellar Hacks: Full Orbit</span>
+  <span>Contract <span class="addr">CDOJ…PLXAF</span> on Stellar testnet</span>
+  <span>Amounts in stroops on-chain (1 XLM = 10,000,000)</span>
+  <span>MIT licensed</span>
+</footer>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   Agent Wallet demo dashboard
+   无 SDK、无构建：手写 XDR 编解码，直接调 Soroban RPC 的
+   simulateTransaction 读取链上状态、模拟真实 pay() 调用。
+   ================================================================ */
+
+// ---- 常量：合约与网络配置 ----
+const RPC_URL   = "https://soroban-testnet.stellar.org";
+const CONTRACT  = "CDOJ7GGUUU5INSU5JE7RFQSQOTUU7K5P5A5MLNUPYCACHREI6SJPLXAF";
+const SAC       = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"; // 原生 XLM 的 SEP-41 合约
+const OWNER     = "GD23MD3EQPCWYSLYPZSDONMY2NKXOG3ICE2GOAJW2FDXKYUIDLZUQERR";
+const AGENT     = "GCTJ3NSXJN6RAMZTXDFQUTDATKP2MMITQ7WWMPK642CNHPX2L5M3TA44";
+const PAYEE     = "GBOBLDIUAI3ERIY6VQBQDDAOQ6XJMEM4SBTNJ72CLJHZU2IKBN2EU7K5"; // 已加白名单的演示收款方
+const STROOPS   = 10000000n; // 1 XLM = 10^7 stroops
+
+// 合约错误码对照表（与 src/lib.rs 的 WalletError 一致）
+const ERRORS = {
+  1:["Paused","Spending is paused by the owner."],
+  2:["PayeeNotWhitelisted","Recipient is not on the owner-managed whitelist."],
+  3:["InvalidAmount","Amount must be greater than zero."],
+  4:["InvalidLimit","Limit must not be negative."],
+  5:["ExceedsPerTxLimit","Amount exceeds the per-transaction cap."],
+  6:["ExceedsDailyLimit","Cumulative spend would exceed the daily limit."],
+  7:["SameOwnerAndAgent","Owner and agent must be different keys."],
+  8:["SelfTransferNotAllowed","The wallet cannot pay itself."],
+};
+
+// 链上状态缓存；RPC 不可用时用部署时的快照兜底并明确标注
+let state = {
+  live:false, ledger:null,
+  balance:4950000000n,
+  config:{ owner:OWNER, agent:AGENT, token:SAC,
+           daily_limit:1000000000n, per_tx_limit:100000000n,
+           paused:false, spent_today:50000000n, remaining_today:950000000n },
+};
+let customWhitelisted = null; // 自定义地址的白名单查询结果缓存
+
+/* ---------------- StrKey / Base32 编解码 ---------------- */
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+// 把 StrKey（G.../C...）解码成 {version, payload(32字节)}
+function strkeyDecode(s){
+  const clean = s.trim().toUpperCase().replace(/=+$/,"");
+  let bits = 0, value = 0; const out = [];
+  for (const ch of clean){
+    const idx = B32.indexOf(ch);
+    if (idx < 0) throw new Error("Invalid base32 character: " + ch);
+    value = (value << 5) | idx; bits += 5;
+    if (bits >= 8){ out.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+  }
+  const raw = Uint8Array.from(out);
+  if (raw.length !== 35) throw new Error("Invalid StrKey length");
+  return { version: raw[0], payload: raw.slice(1, 33) }; // 尾部 2 字节 CRC 不校验
+}
+
+// CRC16-XMODEM，StrKey 编码需要
+function crc16(bytes){
+  let crc = 0;
+  for (const b of bytes){
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i++)
+      crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return crc;
+}
+
+// 把 version + 32 字节 payload 编码回 StrKey 字符串
+function strkeyEncode(version, payload){
+  const body = new Uint8Array(33); body[0] = version; body.set(payload, 1);
+  const crc = crc16(body);
+  const raw = new Uint8Array(35); raw.set(body); raw[33] = crc & 0xff; raw[34] = crc >> 8;
+  let bits = 0, value = 0, out = "";
+  for (const b of raw){
+    value = (value << 8) | b; bits += 8;
+    while (bits >= 5){ out += B32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+
+// 校验地址格式是否像合法的 G/C StrKey
+function isValidAddress(s){ return /^[GC][A-Z2-7]{55}$/.test((s||"").trim().toUpperCase()); }
+
+/* ---------------- XDR 写入器（只写模拟交易需要的部分） ---------------- */
+// 简单的字节数组写入器，全部大端序
+function xdrWriter(){
+  const buf = [];
+  const w = {
+    i32(n){ buf.push((n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255); return w; },
+    u32(n){ return w.i32(n); },
+    i64(n){ // n 为 BigInt
+      let v = BigInt.asUintN(64, n);
+      const tmp = new Array(8);
+      for (let i = 7; i >= 0; i--){ tmp[i] = Number(v & 255n); v >>= 8n; }
+      buf.push(...tmp); return w;
+    },
+    bytes(b){ for (const x of b) buf.push(x); return w; },
+    // XDR 变长字符串：u32 长度 + 内容 + 补齐到 4 字节边界
+    str(s){
+      const b = new TextEncoder().encode(s);
+      w.u32(b.length); w.bytes(b);
+      const pad = (4 - (b.length % 4)) % 4;
+      for (let i = 0; i < pad; i++) buf.push(0);
+      return w;
+    },
+    done(){ return Uint8Array.from(buf); },
+  };
+  return w;
+}
+
+// 把 StrKey 写成 XDR 的 ScAddress（账户=0+公钥，合约=1+哈希）
+function writeScAddress(w, strkey){
+  const { version, payload } = strkeyDecode(strkey);
+  if (version === 48)      w.i32(0).i32(0).bytes(payload); // G 账户
+  else if (version === 16) w.i32(1).bytes(payload);        // C 合约
+  else throw new Error("Unsupported StrKey version " + version);
+  return w;
+}
+
+// ScVal 编码：Address 类型（判别值 18）
+function scvalAddress(strkey){ const w = xdrWriter(); w.i32(18); writeScAddress(w, strkey); return w.done(); }
+// ScVal 编码：i128 类型（判别值 10，高 64 位有符号 + 低 64 位无符号）
+function scvalI128(n){
+  const w = xdrWriter(); w.i32(10);
+  w.i64(BigInt.asIntN(64, n >> 64n)); w.i64(BigInt.asUintN(64, n));
+  return w.done();
+}
+// ScVal 编码：String 类型（判别值 14）
+function scvalString(s){ const w = xdrWriter(); w.i32(14).str(s); return w.done(); }
+
+// 组装一笔未签名的 InvokeHostFunction 交易信封（仅用于 simulateTransaction）
+// 信封类型 ENVELOPE_TYPE_TX = 2；源账户任意（模拟不查余额/序号）
+function buildSimulateTx(contractId, fnName, argBytesList){
+  const w = xdrWriter();
+  const src = strkeyDecode(OWNER).payload;
+  const cid = strkeyDecode(contractId).payload;
+  w.i32(2);                    // TransactionEnvelope: Tx
+  w.i32(0).bytes(src);         // sourceAccount: MuxedAccount ed25519
+  w.u32(100);                  // fee（模拟时无实际意义）
+  w.i64(0n);                   // seqNum
+  w.i32(0);                    // cond: PRECOND_NONE
+  w.i32(0);                    // memo: MEMO_NONE
+  w.u32(1);                    // operations 向量长度
+  w.u32(0);                    // op.sourceAccount: 无
+  w.i32(24);                   // op body: InvokeHostFunction
+  w.i32(0);                    // hostFunction: InvokeContract
+  w.i32(1).bytes(cid);         // contractAddress
+  w.str(fnName);               // functionName (ScSymbol)
+  w.u32(argBytesList.length);  // args 向量
+  for (const a of argBytesList) w.bytes(a);
+  w.u32(0);                    // auth 向量为空（记录模式模拟）
+  w.i32(0);                    // tx ext
+  w.u32(0);                    // signatures 向量为空
+  // 转 base64
+  let bin = ""; const bytes = w.done();
+  for (let i = 0; i < bytes.length; i += 8192)
+    bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(bin);
+}
+
+/* ---------------- XDR / ScVal 解码器 ---------------- */
+// 带偏移量的读取器
+function xdrReader(bytes){
+  let o = 0;
+  const r = {
+    i32(){ const v = (bytes[o]<<24)|(bytes[o+1]<<16)|(bytes[o+2]<<8)|bytes[o+3]; o += 4; return v; },
+    u32(){ return r.i32() >>> 0; },
+    i64(){ let v = 0n; for (let i = 0; i < 8; i++) v = (v << 8n) | BigInt(bytes[o++]);
+           return BigInt.asIntN(64, v); },
+    u64(){ let v = 0n; for (let i = 0; i < 8; i++) v = (v << 8n) | BigInt(bytes[o++]); return v; },
+    bytes(n){ const v = bytes.slice(o, o + n); o += n; return v; },
+    varBytes(){ const n = r.u32(); const v = r.bytes(n); o += (4 - (n % 4)) % 4; return v; },
+  };
+  return r;
+}
+
+// 递归解码 ScVal，返回 JS 值（i128/u128 为 BigInt，Address 为 StrKey，Map 为对象）
+function decodeScVal(r){
+  const t = r.i32();
+  switch (t){
+    case 0:  return r.u32() !== 0;                       // Bool
+    case 1:  return null;                                // Void
+    case 3:  return r.u32();                             // U32
+    case 4:  return r.i32();                             // I32
+    case 5:  return r.u64();                             // U64
+    case 6:  return r.i64();                             // I64
+    case 9:  { const hi = r.u64(), lo = r.u64(); return (hi << 64n) | lo; }   // U128
+    case 10: { const hi = r.i64(), lo = r.u64(); return (hi << 64n) | lo; }   // I128
+    case 13: return r.varBytes();                        // Bytes
+    case 14: return new TextDecoder().decode(r.varBytes()); // String
+    case 15: return new TextDecoder().decode(r.varBytes()); // Symbol
+    case 16: {                                           // Vec（可选）
+      if (!r.u32()) return null;
+      const n = r.u32(), arr = [];
+      for (let i = 0; i < n; i++) arr.push(decodeScVal(r));
+      return arr;
+    }
+    case 17: {                                           // Map（可选，结构体即 Map）
+      if (!r.u32()) return null;
+      const n = r.u32(), obj = {};
+      for (let i = 0; i < n; i++){ const k = decodeScVal(r); obj[k] = decodeScVal(r); }
+      return obj;
+    }
+    case 18: {                                           // Address
+      const at = r.i32();
+      if (at === 0){ r.i32(); return strkeyEncode(48, r.bytes(32)); } // 账户
+      if (at === 1){ return strkeyEncode(16, r.bytes(32)); }          // 合约
+      throw new Error("Unsupported ScAddress type " + at);
+    }
+    default: throw new Error("Unsupported ScVal type " + t);
+  }
+}
+
+// base64 解码成字节数组
+function b64ToBytes(b64){
+  const bin = atob(b64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/* ---------------- Soroban RPC 调用 ---------------- */
+// 调用 simulateTransaction：成功返回 {value, ledger, authCount}，合约报错则抛带错误码的异常
+async function rpcSimulate(contractId, fnName, argBytesList){
+  const tx = buildSimulateTx(contractId, fnName, argBytesList);
+  const resp = await fetch(RPC_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "simulateTransaction",
+                           params: { transaction: tx } }),
+  });
+  if (!resp.ok) throw new Error("RPC HTTP " + resp.status);
+  const json = await resp.json();
+  const result = json.result || {};
+  if (result.error){
+    const m = /Error\(Contract, #(\d+)\)/.exec(result.error);
+    const err = new Error(result.error);
+    err.contractCode = m ? Number(m[1]) : null;
+    throw err;
+  }
+  const first = (result.results || [])[0] || {};
+  return {
+    value: first.xdr ? decodeScVal(xdrReader(b64ToBytes(first.xdr))) : null,
+    ledger: result.latestLedger || null,
+    authCount: (first.auth || []).length,
+  };
+}
+
+/* ---------------- 金额格式化 ---------------- */
+// stroops(BigInt) 转 XLM 显示字符串，去掉多余的尾随零
+function fmtXlm(stroops){
+  const neg = stroops < 0n; const v = neg ? -stroops : stroops;
+  const whole = v / STROOPS, frac = (v % STROOPS).toString().padStart(7, "0").replace(/0+$/, "");
+  return (neg ? "-" : "") + whole.toLocaleString("en-US") + (frac ? "." + frac : "");
+}
+// 把用户输入的 XLM 小数字符串精确转成 stroops，避免浮点误差
+function parseXlmToStroops(s){
+  s = String(s).trim();
+  if (!/^\d*(\.\d*)?$/.test(s) || s === "" || s === ".") return null;
+  const [whole, frac = ""] = s.split(".");
+  return BigInt(whole || "0") * STROOPS + BigInt((frac + "0000000").slice(0, 7) || "0");
+}
+// 地址缩写显示：前 4 … 后 4
+function shortAddr(a){ return a.length > 12 ? a.slice(0, 4) + "…" + a.slice(-4) : a; }
+
+/* ---------------- 页面渲染 ---------------- */
+const $ = id => document.getElementById(id);
+
+// 渲染顶部统计卡片与配置表
+function renderState(){
+  const c = state.config;
+  $("statBalance").innerHTML = fmtXlm(state.balance) + " <small>XLM</small>";
+  $("statSpent").innerHTML = fmtXlm(c.spent_today) + " <small>/ " + fmtXlm(c.daily_limit) + " XLM</small>";
+  $("statRemaining").innerHTML = fmtXlm(c.remaining_today) + " <small>XLM</small>";
+  $("statPerTx").textContent = "Per-transaction cap: " + fmtXlm(c.per_tx_limit) + " XLM";
+  const pct = c.daily_limit > 0n ? Number(c.spent_today * 10000n / c.daily_limit) / 100 : 0;
+  const bar = $("dailyBar");
+  bar.querySelector("i").style.width = Math.min(100, pct) + "%";
+  bar.classList.toggle("hot", pct >= 80);
+  $("statSpentNote").textContent =
+    pct.toFixed(1) + "% of today's budget used · window rolls over by ledger timestamp (UTC), no keeper.";
+  $("statPaused").innerHTML = c.paused
+    ? '<span class="pill off">⏸ Paused by owner</span>'
+    : '<span class="pill on">● Active — agent can pay</span>';
+  $("configKv").innerHTML =
+    "<dt>Owner</dt><dd>" + c.owner + "</dd>" +
+    "<dt>Agent</dt><dd>" + c.agent + "</dd>" +
+    "<dt>Token (native XLM SAC)</dt><dd>" + c.token + "</dd>" +
+    "<dt>Daily limit</dt><dd>" + fmtXlm(c.daily_limit) + " XLM</dd>" +
+    "<dt>Per-tx limit</dt><dd>" + fmtXlm(c.per_tx_limit) + " XLM</dd>" +
+    "<dt>Paused</dt><dd>" + (c.paused ? "yes" : "no") + "</dd>";
+  $("liveDot").classList.toggle("live", state.live);
+  $("liveText").textContent = state.live
+    ? "Live · Stellar testnet" + (state.ledger ? " · ledger " + state.ledger.toLocaleString("en-US") : "")
+    : "Offline snapshot (RPC unreachable)";
+}
+
+// 从链上刷新状态：get_config 一次拿全配置，再查合约 XLM 余额
+async function refreshState(){
+  try {
+    const cfg = await rpcSimulate(CONTRACT, "get_config", []);
+    const bal = await rpcSimulate(SAC, "balance", [scvalAddress(CONTRACT)]);
+    state.config = cfg.value;
+    state.balance = bal.value;
+    state.ledger = cfg.ledger || bal.ledger;
+    state.live = true;
+    $("rpcBanner").classList.remove("show");
+  } catch (e) {
+    state.live = false;
+    const b = $("rpcBanner");
+    b.textContent = "Could not reach Soroban RPC (" + e.message + "). Showing the last known snapshot; " +
+                    "the simulator below still mirrors the contract rules locally.";
+    b.classList.add("show");
+  }
+  $("updatedAt").textContent = "Updated " + new Date().toLocaleTimeString() + " · auto-refreshes every 20s.";
+  renderState();
+  renderSimulator();
+}
+
+/* ---------------- 支付模拟器（本地规则镜像） ---------------- */
+// 读取模拟器当前输入：收款方地址 + 金额 stroops
+function simInputs(){
+  const sel = $("simTo").value;
+  const to = sel === "custom" ? $("simToCustom").value.trim().toUpperCase() : sel;
+  const amount = parseXlmToStroops($("simAmount").value);
+  return { to, amount, memo: $("simMemo").value };
+}
+
+// 判断收款方是否在白名单：已知地址直接答，自定义地址用链上查询缓存
+function whitelistStatus(to){
+  if (to === PAYEE) return true;
+  if (to === OWNER || to === CONTRACT || to === AGENT) return false;
+  return customWhitelisted; // null = 尚未查询
+}
+
+// 按合约 enforce_and_record_spend 的确切顺序逐条检查，返回检查清单
+function evaluatePayment(to, amount){
+  const c = state.config;
+  const wl = whitelistStatus(to);
+  const steps = [
+    { name: "Not paused", code: 1,
+      ok: !c.paused,
+      detail: c.paused ? "Owner has paused spending." : "Spending is active." },
+    { name: "Positive amount", code: 3,
+      ok: amount !== null && amount > 0n,
+      detail: amount === null ? "Enter a valid amount." :
+              amount > 0n ? fmtXlm(amount) + " XLM." : "Amount must be > 0." },
+    { name: "Not a self-transfer", code: 8,
+      ok: to !== CONTRACT,
+      detail: to === CONTRACT ? "Recipient is the wallet contract itself." : "Recipient is external." },
+    { name: "Payee whitelisted", code: 2,
+      ok: wl === true, unknown: wl === null,
+      detail: wl === true ? shortAddr(to) + " is on the whitelist." :
+              wl === false ? shortAddr(to) + " is NOT on the whitelist." :
+              "Custom address — checked on-chain when you simulate." },
+    { name: "Within per-transaction cap", code: 5,
+      ok: amount !== null && amount <= c.per_tx_limit,
+      detail: amount === null ? "—" :
+              fmtXlm(amount) + " XLM vs cap " + fmtXlm(c.per_tx_limit) + " XLM." },
+    { name: "Within daily limit", code: 6,
+      ok: amount !== null && c.spent_today + amount <= c.daily_limit,
+      detail: amount === null ? "—" :
+              "Spent " + fmtXlm(c.spent_today) + " + " + fmtXlm(amount) +
+              " vs daily " + fmtXlm(c.daily_limit) + " XLM." },
+  ];
+  // 合约短路求值：第一条失败后，后面的检查不会执行
+  let failed = null;
+  for (const s of steps){
+    if (failed) { s.state = "skip"; continue; }
+    if (s.unknown) { s.state = "unknown"; continue; }
+    s.state = s.ok ? "pass" : "fail";
+    if (!s.ok) failed = s;
+  }
+  return { steps, failed };
+}
+
+// 渲染检查清单与本地判定结论
+function renderSimulator(){
+  const { to, amount } = simInputs();
+  const { steps, failed } = evaluatePayment(to, amount);
+  $("simChecks").innerHTML = steps.map(s => {
+    const mark = s.state === "pass" ? "✓" : s.state === "fail" ? "✕" : s.state === "unknown" ? "?" : "–";
+    const cls = s.state === "pass" ? "pass" : s.state === "fail" ? "fail" : "skip";
+    return '<li class="' + cls + '"><span class="mark">' + mark + '</span><span>' +
+           s.name + "<small>" + s.detail + "</small></span></li>";
+  }).join("");
+  const v = $("simVerdict");
+  v.style.display = "block";
+  if (!isValidAddress(to)){
+    v.className = "verdict no";
+    v.innerHTML = "Enter a valid recipient address (G… or C…, 56 characters).";
+  } else if (failed){
+    const [name, why] = ERRORS[failed.code];
+    v.className = "verdict no";
+    v.innerHTML = "✕ <b>Rejected by the contract rules.</b> " + why +
+      ' <span class="code">Error(Contract, #' + failed.code + ") · " + name + "</span>";
+  } else {
+    v.className = "verdict ok";
+    v.innerHTML = "✓ <b>Allowed.</b> The agent could pay " + fmtXlm(amount) + " XLM to " + shortAddr(to) +
+      " — remaining today would drop to " + fmtXlm(state.config.remaining_today - amount) + " XLM.";
+  }
+}
+
+// 点击「链上模拟」：真实调用 pay() 的 RPC 模拟，展示合约的实际裁决
+async function simulateOnChain(){
+  const { to, amount, memo } = simInputs();
+  const box = $("chainVerdict"), btn = $("simBtn");
+  box.style.display = "block";
+  if (!isValidAddress(to) || amount === null){
+    box.className = "verdict no";
+    box.textContent = "Fix the recipient / amount first, then simulate.";
+    return;
+  }
+  btn.disabled = true; btn.textContent = "Simulating on testnet…";
+  try {
+    // 自定义地址先顺带查白名单，让本地清单与链上一致
+    if ($("simTo").value === "custom"){
+      const wl = await rpcSimulate(CONTRACT, "is_payee", [scvalAddress(to)]);
+      customWhitelisted = wl.value;
+      renderSimulator();
+    }
+    const res = await rpcSimulate(CONTRACT, "pay",
+      [scvalAddress(to), scvalI128(amount), scvalString(memo || "")]);
+    box.className = "verdict ok";
+    box.innerHTML = "✓ <b>On-chain simulation succeeded.</b> The deployed contract accepted this payment " +
+      "in simulation" + (res.ledger ? " at ledger " + res.ledger.toLocaleString("en-US") : "") +
+      ". Executing it for real would require the agent key's signature (" +
+      res.authCount + " authorization entr" + (res.authCount === 1 ? "y" : "ies") +
+      " requested) — nothing was sent.";
+  } catch (e) {
+    box.className = "verdict no";
+    if (e.contractCode && ERRORS[e.contractCode]){
+      const [name, why] = ERRORS[e.contractCode];
+      box.innerHTML = "✕ <b>On-chain simulation rejected it.</b> " + why +
+        ' <span class="code">Error(Contract, #' + e.contractCode + ") · " + name + "</span>" +
+        "<br><small>The real contract produced this error — the agent key could not force this payment through.</small>";
+    } else {
+      box.textContent = "Simulation failed: " + e.message;
+    }
+  } finally {
+    btn.disabled = false; btn.textContent = "Simulate on-chain (real pay())";
+  }
+}
+
+/* ---------------- 白名单查询 ---------------- */
+// 点击查询：调用链上 is_payee 并显示结果
+async function checkWhitelist(){
+  const addr = $("wlAddr").value.trim().toUpperCase();
+  const out = $("wlResult"), btn = $("wlBtn");
+  if (!isValidAddress(addr)){ out.textContent = "Enter a valid G…/C… address."; return; }
+  btn.disabled = true; out.textContent = "Checking…";
+  try {
+    const res = await rpcSimulate(CONTRACT, "is_payee", [scvalAddress(addr)]);
+    out.innerHTML = res.value
+      ? '<span class="pill on">✓ Whitelisted</span> agent may pay ' + shortAddr(addr)
+      : '<span class="pill off">✕ Not whitelisted</span> agent payments to ' + shortAddr(addr) + " revert (#2)";
+  } catch (e) {
+    out.textContent = "Check failed: " + e.message;
+  } finally { btn.disabled = false; }
+}
+
+/* ---------------- 事件绑定与初始化 ---------------- */
+// 绑定所有交互事件并启动首次刷新 + 定时刷新
+function init(){
+  $("copyBtn").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(CONTRACT); $("copyBtn").textContent = "Copied ✓"; }
+    catch { $("copyBtn").textContent = "Copy failed"; }
+    setTimeout(() => $("copyBtn").textContent = "Copy address", 1600);
+  });
+  $("simTo").addEventListener("change", () => {
+    $("simToCustom").style.display = $("simTo").value === "custom" ? "block" : "none";
+    customWhitelisted = null;
+    $("chainVerdict").style.display = "none";
+    renderSimulator();
+  });
+  for (const id of ["simToCustom", "simAmount", "simMemo"])
+    $(id).addEventListener("input", () => {
+      if (id === "simToCustom") customWhitelisted = null;
+      $("chainVerdict").style.display = "none";
+      renderSimulator();
+    });
+  $("amountChips").addEventListener("click", e => {
+    const chip = e.target.closest(".chip"); if (!chip) return;
+    $("simAmount").value = chip.dataset.amt;
+    document.querySelectorAll("#amountChips .chip").forEach(c => c.classList.toggle("sel", c === chip));
+    $("chainVerdict").style.display = "none";
+    renderSimulator();
+  });
+  $("simBtn").addEventListener("click", simulateOnChain);
+  $("wlBtn").addEventListener("click", checkWhitelist);
+  $("wlAddr").addEventListener("keydown", e => { if (e.key === "Enter") checkWhitelist(); });
+
+  // Freighter 仅做存在性提示：本页只读，不请求签名
+  if (window.freighterApi || window.freighter)
+    $("freighterNote").textContent =
+      "Freighter detected — this dashboard stays read-only; owner actions run via Freighter/CLI with the owner key.";
+
+  renderState();       // 先用快照渲染，避免白屏
+  renderSimulator();
+  refreshState();      // 再拉链上真实数据
+  setInterval(refreshState, 20000);
+}
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
