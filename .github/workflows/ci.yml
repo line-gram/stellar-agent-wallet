@@ -39,10 +39,10 @@ jobs:
         with:
           cache-on-failure: true
 
-      # 单元测试：13 个合约测试（含限额/白名单/暂停/日切窗口）
+      # 单元测试：35 个合约测试（含限额/白名单/暂停/日切窗口）
       # --locked 保证用仓库里提交的 Cargo.lock，不偷偷升级依赖
       # --lib 跳过 doctest：cdylib crate-type 下 rustdoc doctest 会直接失败
-      # （本地已验证 cargo test 全量在 doctest 阶段报错，--lib 13/13 通过）
+      # （本地已验证 cargo test 全量在 doctest 阶段报错，--lib 35/35 通过）
       - name: Unit tests
         run: cargo test --locked --lib
 
@@ -57,9 +57,16 @@ jobs:
           path: ~/.cargo/bin/stellar
           key: stellar-cli-30.0.1-${{ runner.os }}
 
-      - name: Install stellar-cli 30.0.1 (pinned)
+      # 用官方预编译二进制：cargo install --locked stellar-cli 30.0.1
+      # 在 CI 上因 option-ext/logrotate feature 解析失败（exit 101），
+      # 且源码编译约十分钟；release tarball 秒级装好。
+      - name: Install stellar-cli 30.0.1 (prebuilt)
         if: steps.cache-stellar-cli.outputs.cache-hit != 'true'
-        run: cargo install --locked stellar-cli --version 30.0.1
+        run: |
+          mkdir -p ~/.cargo/bin
+          curl -fsSL https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz -C ~/.cargo/bin stellar
+          stellar --version
 
       # Soroban 合约构建：wasm32v1-none + release profile
       # （opt-level=z / lto / strip 已在 Cargo.toml 的 [profile.release] 里）
