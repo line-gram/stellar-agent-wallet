@@ -51,6 +51,16 @@ daily spend); the whitelist is one persistent key per payee so it scales
 past the 64 KiB instance-entry cap. Write paths extend TTLs toward
 ~30 days.
 
+Keepalive: Soroban entries that sit idle past their TTL are archived
+and must be restored (a transaction with the restore footprint for
+those keys) before they can be read or written again — `bump_ttl()`
+only extends entries that are still live, it does not restore archived
+ones. Anyone can call `bump_ttl(payees)` permissionlessly; a keeper
+should call it at least every ~2 weeks for the instance and each known
+payee (the contract does not enumerate payees, so the caller supplies
+the list, batched to stay within transaction resource limits). Normal
+owner/agent activity also renews the entries it touches.
+
 ## Status
 
 Built for **Stellar Hacks: Full Orbit** (submission period from
